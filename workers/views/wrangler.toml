@@ -1,0 +1,9 @@
+name = "janosmeny-views"
+main = "worker.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "janosmeny-views"
+database_id = "dfb8d5c5-2be3-4378-ab46-c23af5a36c56"

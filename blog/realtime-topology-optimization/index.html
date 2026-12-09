@@ -123,13 +123,19 @@
 
     <script type="module" src="/webgpu-topopt/demo/main.js"></script>
     <script>
+        // view counter: a small Cloudflare Worker (workers/views); each browser counts once per post
         (function () {
             var target = document.querySelector('#post-view-count');
             if (!target) {
                 return;
             }
+            var api = 'https://janosmeny-views.genau-mcp-relay.workers.dev';
+            var path = window.location.pathname;
+            var key = 'viewed:' + path.replace(/index\.html$/, '');
+            var seen = false;
+            try { seen = window.localStorage.getItem(key) === '1'; } catch (e) {}
 
-            fetch('https://janos.goatcounter.com/counter/' + encodeURIComponent(window.location.pathname) + '.json')
+            fetch(api + (seen ? '/count' : '/hit') + '?path=' + encodeURIComponent(path), { method: seen ? 'GET' : 'POST' })
                 .then(function (response) {
                     if (!response.ok) {
                         throw new Error('Counter request failed');
@@ -137,6 +143,7 @@
                     return response.json();
                 })
                 .then(function (data) {
+                    try { window.localStorage.setItem(key, '1'); } catch (e) {}
                     var count = Number(data.count);
                     if (Number.isFinite(count)) {
                         target.textContent = count.toLocaleString();
@@ -147,8 +154,6 @@
                 });
         })();
     </script>
-    <script data-goatcounter="https://janos.goatcounter.com/count"
-            async src="//gc.zgo.at/count.js"></script>
     <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ed88cdbd57344288caf99c45a04d5b4"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
