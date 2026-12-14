@@ -167,7 +167,7 @@
         document.addEventListener('change', updateLinks);
         const message = document.getElementById('msg');
         message.textContent = 'Starting WebGPU…';
-        import(flat ? '/realtime-topopt/demo/main.js?v=fas' : '/realtime-topopt/cpp/web/page.js?v=fas').catch(() => {
+        import(flat ? '/realtime-topopt/demo/main.js?v=link' : '/realtime-topopt/cpp/web/page.js?v=link').catch(() => {
             message.textContent = 'Could not load the simulation. Please reload the page.';
         });
     </script>
