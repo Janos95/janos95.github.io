@@ -4,15 +4,28 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Realtime Topology Optimization - Janos Meny</title>
-    <meta name="description" content="Phase-field topology optimization of a 1024×512 grid, running live in the browser on WebGPU.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%232f6fba' stroke-width='2' d='M0 3h16M2 14Q8-7 14 14M2 14V3m12 11V3'/%3E%3C/svg%3E">
+    <meta name="description" content="Bend a bridge or move a load and watch the structure grow new supports. Try 3D and 2D topology optimization in your browser with WebGPU.">
     <link rel="stylesheet" href="../blog.css?v=20261022a">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css">
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js"
-        onload="renderMathInElement(document.getElementById('explain'), { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '\\(', right: '\\)', display: false }] })"></script>
     <style>
-        /* the live demo from https://janosmeny.com/realtime-topopt/, restyled for the post layout */
-        .stage { position: relative; width: 100%; aspect-ratio: 2 / 1; border: 1px solid #d7dde6; border-radius: 6px; overflow: hidden; background: #fcfcfb; touch-action: none; }
+        .toolbar, .settings, .readout { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; font-size: 0.91rem; }
+        .toolbar { margin-bottom: 10px; }
+        .choices { display: flex; gap: inherit; }
+        .toolbar label, .settings label { display: flex; align-items: center; gap: 6px; color: #444; }
+        .toolbar select, .toolbar button, .modes a { font: inherit; border: 1px solid #c7cdd6; border-radius: 6px; padding: 6px 10px; min-height: 36px; background: #fff; color: #222; cursor: pointer; }
+        .toolbar select { padding-right: 4px; }
+        .toolbar button:hover:enabled, .modes a:hover { background: var(--link-background-color); }
+        .toolbar :disabled { cursor: default; color: #667085; }
+        .toolbar #toggle { margin-left: auto; min-width: 68px; }
+        .modes { display: flex; }
+        .modes a { font-weight: 600; text-decoration: none; padding-inline: 15px; }
+        .modes a:first-child { border-radius: 6px 0 0 6px; }
+        .modes a:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+        .modes a[aria-current] { background: var(--link-color); color: #fff; border-color: var(--link-color); }
+        .toolbar :focus-visible { outline: 2px solid var(--link-color); outline-offset: 3px; z-index: 2; }
+        .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border: 1px solid #d7dde6; border-radius: 6px; overflow: hidden; background: #e2e1e1; touch-action: none; }
+        .flat .stage { aspect-ratio: 2 / 1; background: #fcfcfb; }
+        .flat .in-3d, html:not(.flat) .in-2d { display: none; }
         .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
         #overlay { cursor: grab; }
         #overlay.dragging { cursor: grabbing; }
@@ -24,20 +37,40 @@
         @keyframes hintpulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.6); opacity: 0; } }
         @keyframes hintnudge { 0%, 100% { margin-bottom: 0; } 50% { margin-bottom: 5px; } }
         @media (prefers-reduced-motion: reduce) { .hint .ring, .hint .tag { animation: none; } }
-        .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: #555; background: #fcfcfb; }
-        .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin-top: 14px; font-size: 0.92rem; }
-        .controls button { font: inherit; font-weight: 600; padding: 6px 16px; border-radius: 6px; border: 1px solid var(--link-color); background: var(--link-color); color: #fff; cursor: pointer; min-width: 90px; }
-        .controls button.paused { background: transparent; color: var(--link-color); }
-        .controls label { display: flex; align-items: center; gap: 8px; color: #555; }
-        .controls input[type=range] { width: 150px; accent-color: var(--link-color); }
-        .controls select { font: inherit; color: #222; background: #fff; border: 1px solid #d7dde6; border-radius: 6px; padding: 4px 6px; }
-        .controls output { color: #222; font-variant-numeric: tabular-nums; min-width: 3.5em; }
-        .status { color: #667085; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin-top: 8px; }
-        .note { margin: 10px 0 0; font-size: 0.95rem; }
-        .explain { margin-top: 34px; }
-        .explain h2 { margin: 28px 0 8px; line-height: 1.2; }
-        .explain p { margin: 0 0 12px; }
-        @media (max-width: 600px) { .controls input[type=range] { width: 120px; } }
+        .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; font-size: 0.94rem; color: #333; background: #f8f8f7; }
+        html:not(.flat) #gpu:not([width]) ~ .msg {
+            color: white; align-items: end; padding: 12px;
+            background: linear-gradient(transparent 48%, #000c), url("bridge-still.webp") center / cover;
+        }
+        .unavailable .toolbar > :not(.modes), .unavailable .settings, .unavailable .instructions,
+        .unavailable:not(.flat) .stage, .replay { display: none; }
+        .unavailable .stage { touch-action: auto; }
+        .unavailable:not(.flat) .replay { display: block; margin: 0; }
+        .replay video { display: block; width: 100%; height: auto; border-radius: 6px; }
+        .replay figcaption { font-size: .91rem; margin-top: 8px; }
+        .settings { gap: 6px 22px; margin-top: 10px; }
+        .settings input { width: 108px; accent-color: var(--link-color); }
+        .settings output { min-width: 3.1em; font-variant-numeric: tabular-nums; }
+        .readout { justify-content: space-between; color: #596474; font-size: 0.84rem; gap: 0 10px; margin-top: 5px; font-variant-numeric: tabular-nums; }
+        .instructions { margin: 10px 0 0; color: #444; font-size: 0.95rem; }
+        .explain { margin-top: 28px; border-top: 1px solid #d7dde6; padding-top: 6px; }
+        .explain h2 { margin: 16px 0 10px; font-size: 1.35rem; line-height: 1.3; }
+        .explain p { margin: 0 0 14px; }
+        @media (max-width: 725px) {
+            .hero h1 { font-size: clamp(1.5rem, 6.9vw, 2rem); text-wrap: balance; }
+            .toolbar { gap: 8px; }
+            .choices { order: 1; flex: 1 0 100%; }
+            .flat .choices { order: 0; flex: 1; min-width: 0; }
+            .choices label { flex: 1; min-width: 0; }
+            .toolbar select { width: 100%; min-width: 0; padding-inline: 6px 2px; }
+            .toolbar label span { display: none; }
+            .settings { display: grid; }
+            .settings label { display: grid; grid-template-columns: 7em 1fr 4.2em; }
+            .settings input { min-width: 0; width: 100%; }
+            #status { flex-basis: 100%; }
+        }
+        @media (max-width: 575px) { html:not(.unavailable, .flat) #status { min-height: 2lh; } }
+        @media (max-width: 365px) { .toolbar select, .readout { font-size: 0.8rem; } }
     </style>
 </head>
 <body>
@@ -54,65 +87,60 @@
         </header>
 
         <article class="post-body">
+            <div class="toolbar">
+                <nav class="modes" aria-label="Simulation mode">
+                    <a href="?mode=3d" data-mode="3d">3D</a>
+                    <a href="?mode=2d" data-mode="2d">2D</a>
+                </nav>
+                <div class="choices">
+                    <label class="in-3d"><span>Scene</span>
+                        <select id="scene" aria-label="Scene" disabled><option value="footbridge">Spline bridge</option></select>
+                    </label>
+                    <label><span>Grid</span>
+                        <select id="res" aria-label="Grid resolution"></select>
+                    </label>
+                </div>
+                <button id="toggle" disabled>Pause</button>
+                <button id="restart" class="in-3d" disabled>Restart</button>
+            </div>
             <div class="stage" id="stage">
-              <canvas id="gpu"></canvas>
-              <canvas id="overlay"></canvas>
-              <div class="hint gone" id="hint"><div class="ring"></div><div class="tag">Drag the load</div></div>
-              <div class="msg" id="msg">Starting WebGPU…</div>
+                <canvas id="gpu"></canvas>
+                <canvas id="overlay" aria-label="Interactive topology optimization" aria-describedby="help"></canvas>
+                <div class="hint gone in-2d" id="hint"><div class="ring"></div><div class="tag">Drag the load</div></div>
+                <div class="msg" id="msg" role="status">Enable JavaScript to run the simulation.</div>
             </div>
-            <div class="controls">
-              <button id="toggle" disabled>Pause</button>
-              <label>Resolution <select id="res"><option value="256">512×256</option><option value="512">1024×512</option><option value="1024">2048×1024</option></select></label>
-              <label>Load width <input id="width" type="range" min="0.01" max="0.4" step="0.005" value="0.06"><output id="widthOut"></output></label>
-              <label>Detail <input id="detail" type="range" min="0" max="1" step="0.01" value="0.6"><output id="detailOut"></output></label>
-              <label>Load strength <input id="strength" type="range" min="-2" max="2" step="0.05" value="0"><output id="strengthOut"></output></label>
+            <figure class="replay">
+                <video poster="bridge-still.webp" width="960" height="540" controls playsinline muted preload="none"
+                       aria-label="A bridge grows new braces as the deck bends and the clearance box moves">
+                    <source src="spline-bridge.webm" type="video/webm">
+                    <source src="spline-bridge.mp4" type="video/mp4">
+                </video>
+                <figcaption>The live demo needs WebGPU. You can <a href="spline-bridge.mp4">watch the bridge replay</a> here instead.</figcaption>
+            </figure>
+            <div class="settings in-2d">
+                <label>Load width <input id="width" type="range" min="0.01" max="0.4" step="0.005" value="0.06"><output id="widthOut" for="width"></output></label>
+                <label>Detail <input id="detail" type="range" min="0" max="1" step="0.01" value="0.6"><output id="detailOut" for="detail"></output></label>
+                <label>Load strength <input id="strength" type="range" min="-2" max="2" step="0.05" value="0"><output id="strengthOut" for="strength"></output></label>
             </div>
-            <div class="status" id="status"></div>
-            <p class="note"><a href="https://github.com/Janos95/realtime-topopt" target="_blank" rel="noopener noreferrer">Source</a></p>
-            <section class="explain" id="explain">
-              <h2>The problem</h2>
-              <p>Each element \(e\) of the grid carries a material density \(\varphi_e \in [0,1]\). Its stiffness follows the SIMP law
-                \(E(\varphi) = E_{\min} + \varphi^3 (1 - E_{\min})\), so the global stiffness matrix is \(K(\varphi) = \sum_e E(\varphi_e) K_e\),
-                and the displacement \(u\) solves \(K(\varphi)\,u = f\). We minimize compliance plus a volume penalty plus a phase-field perimeter:</p>
-              $$J(\varphi) = \frac{f^\top u(\varphi)}{C_\text{ref}} + \frac{\nu}{N}\sum_e \varphi_e
-                + \gamma_n \sum_e \Big(\frac{\epsilon}{2}\lvert\nabla\varphi\rvert_e^2 + \frac{\varphi_e^2(1-\varphi_e)^2}{\epsilon}\Big).$$
-              <p>The interface width \(\epsilon\) is 1.5 cells, and the <em>Detail</em> slider sets the perimeter weight \(\gamma\): a cheap boundary lets many thin members pay off.
-                Every frame you see is the optimizer's current iterate \(\varphi\), drawn directly.</p>
+            <div class="readout">
+                <span id="status"></span>
+                <a href="https://github.com/Janos95/realtime-topopt">Source code</a>
+            </div>
+            <p class="instructions" id="help">
+                <span class="in-3d">
+                    <span id="sceneHelp"></span>
+                    Drag an arrow along one axis or a square in a plane. Drag the background to orbit and scroll to zoom.
+                </span>
+                <span class="in-2d">Drag anywhere to move the load. Turn up <em>Detail</em> to see finer branches.</span>
+            </p>
 
-              <h2>1. One V-cycle per update</h2>
-              <p>The design changes only a little between updates, so we never solve \(K u = f\) from scratch. We keep \(u\) from the previous update and take a single
-                conjugate-gradient step preconditioned by one geometric multigrid V-cycle \(M^{-1}\):</p>
-              $$r = f - K(\varphi)\,u, \qquad z = M^{-1} r, \qquad u \leftarrow u + \frac{r^\top z}{z^\top K z}\, z .$$
-              <p>The V-cycle uses Galerkin coarse operators built from the current design, block Gauss&ndash;Seidel smoothing and a direct solve on the coarsest grid; nothing is
-                assembled as a matrix. If the remaining error is too large (\(r^\top z > 10^{-3} f^\top u\)) the design waits for the state to catch up.</p>
-
-              <h2>2. An upper bound that needs no solve</h2>
-              <p>From \(u\) we get each element's strain energy at unit stiffness, \(s_e = u_e^\top K_e u_e\), so the compliance is \(C(\varphi) = \sum_e E(\varphi_e)\, s_e\).
-                Freeze the stresses \(\sigma_e = E(\varphi_e)\, \varepsilon(u_e)\). They still balance the load in any other design \(\varphi'\),
-                and by the principle of minimum complementary energy that gives an upper bound:</p>
-              $$C(\varphi') \;\le\; \sum_e \frac{a_e}{E(\varphi'_e)}, \qquad a_e = E(\varphi_e)^2\, s_e, \qquad \text{with equality at } \varphi' = \varphi .$$
-              <p>Replacing the compliance in \(J\) by this bound gives a surrogate \(M(\varphi') \ge J(\varphi')\) that touches \(J\) at the current design and has the same
-                gradient there,</p>
-              $$g_e = \frac{\partial M}{\partial \varphi_e}\Big|_{\varphi} = -\frac{E'(\varphi_e)\, s_e}{C_\text{ref}} + \frac{\nu}{N}
-                + \gamma_n\Big(-\epsilon\, \Delta\varphi_e + \frac{W'(\varphi_e)}{\epsilon}\Big), \qquad W(t) = t^2(1-t)^2 .$$
-              <p>\(M\) is separable in the elasticity part, so evaluating it for a candidate design costs one pass over the elements.</p>
-
-              <h2>3. Direction and line search</h2>
-              <p>The step direction is a smoothed, scaled gradient, \(d = -S D^{-1} S g\), where \(S\) is a separable blur and \(D\) a positive diagonal (perimeter curvature plus a
-                trust region that caps the change per cell). Because it is symmetric, \(g^\top d = -\lVert D^{-1/2} S g\rVert^2 < 0\), and the blur makes whole fronts move
-                together instead of single cells. We then try four step lengths at once on the surrogate,</p>
-              $$\varphi_k = \operatorname{clip}_{[0,1]}\big(\varphi + \tau\, t_k\, d\big), \qquad t_k \in \{1, \tfrac12, \tfrac14, \tfrac18\},$$
-              <p>and keep the one with the lowest \(M\), but only if it beats \(M(\varphi)\). Since the bound sits above \(J\) and touches it at \(\varphi\),</p>
-              $$J(\varphi_k) \;\le\; M(\varphi_k) \;<\; M(\varphi) \;=\; J(\varphi),$$
-              <p>so every accepted step lowers the true objective (up to the accuracy of \(u\), which the check in step 1 controls). The scale \(\tau\) grows when the longest step wins
-                and shrinks when only the shortest one does. This majorize&ndash;minimize step runs twice on the same frozen stresses, then the stiffness is updated and the next update starts.</p>
-
-              <h2>Per frame</h2>
-              <p>Each frame runs as many updates as fit in about 12&nbsp;ms of GPU time (measured continuously, so the page holds 60 frames per second on any device); each update is one V-cycle
-                plus two design steps, everything on the GPU in WebGPU compute shaders. The step choice and the accuracy check are made on the GPU, so the CPU never waits for a result.
-                When you drag the load only \(f\) changes: that frame spends two extra V-cycles bringing \(u\) up to date and restarts the step scale \(\tau\), so the design starts following
-                the load right away. Small moves settle in a second or two; large rearrangements take a few seconds, because the frozen-stress bound only lets a member that carries load thin out
-                gradually while a new one grows.</p>
+            <section class="explain">
+                <h2>Where should the material go?</h2>
+                <p>I start with a deck, four footings and a load. How stiff can I make the bridge if I have to pay for material and surface area?</p>
+                <p><strong>Phase field.</strong> Each cell holds one number. Zero means air, one means solid. Changing those values lets holes open and braces merge. The surface cost discourages spindly branches.</p>
+                <p><strong>Multigrid.</strong> A brace changes how the bridge bends, which changes where the next brace would help. In 3D the full approximation scheme (FAS) updates shape and displacement together. A coarse grid can move a whole arch cheaply. Adding just the change to the fine grid preserves detail at the joints.</p>
+                <p><strong>The surrogate.</strong> Where would more material help most? Holding stresses fixed for one step lets me estimate this without solving the whole bridge again. I use that estimate to adjust individual cells in 3D and compare four step sizes in 2D.</p>
+                <p>Both run locally with WebGPU. As you drag, the 3D solver reuses the last shape and works mostly on the coarse grid. Let go and the fine details settle.</p>
             </section>
         </article>
 
@@ -121,7 +149,28 @@
         </footer>
     </main>
 
-    <script type="module" src="/realtime-topopt/demo/main.js"></script>
+    <script>
+        // A mode change navigates away from the old GPU device. Only one simulation runs at a time.
+        const params = new URLSearchParams(location.search);
+        const flat = params.get('mode') === '2d' || (!params.has('mode') && (params.has('ny') || params.has('gamma')));
+        document.documentElement.classList.toggle('flat', flat);
+        const mode = flat ? '2d' : '3d';
+        document.querySelector('[data-mode="' + mode + '"]').setAttribute('aria-current', 'page');
+        function updateLinks() {
+            const q = new URLSearchParams(location.search);
+            for (const link of document.querySelectorAll('[data-mode]')) {
+                q.set('mode', link.dataset.mode);
+                link.href = '?' + q;
+            }
+        }
+        updateLinks();
+        document.addEventListener('change', updateLinks);
+        const message = document.getElementById('msg');
+        message.textContent = 'Starting WebGPU…';
+        import(flat ? '/realtime-topopt/demo/main.js?v=fas' : '/realtime-topopt/cpp/web/page.js?v=fas').catch(() => {
+            message.textContent = 'Could not load the simulation. Please reload the page.';
+        });
+    </script>
     <script>
         // view counter: a small Cloudflare Worker (workers/views); each browser counts once per post
         (function () {

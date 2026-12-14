@@ -21,10 +21,14 @@
         <ul class="post-list">
             <li>
                 <a class="post-item" href="realtime-topology-optimization/index.html">
-                    <img class="post-thumb" src="realtime-topology-optimization/preview.webp?v=1" alt="" loading="lazy">
+                    <picture class="post-thumb">
+                        <source media="(prefers-reduced-motion: reduce)" srcset="realtime-topology-optimization/bridge-still.webp">
+                        <source type="image/webp" srcset="realtime-topology-optimization/preview.webp?v=2">
+                        <img class="post-thumb" src="realtime-topology-optimization/bridge.gif" alt="" width="192" height="192" loading="lazy">
+                    </picture>
                     <span class="post-text">
                         <span class="post-title">Realtime Topology Optimization</span>
-                        <span class="post-desc">Phase-field topology optimization on a 1024&times;512 grid, running live in the browser with WebGPU. Drag the load and the structure re-optimizes as you move it.</span>
+                        <span class="post-desc">Bend a bridge or move a load and watch new supports grow. Try it in 3D or 2D, running live in your browser with WebGPU.</span>
                     </span>
                 </a>
             </li>
