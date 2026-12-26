@@ -42,7 +42,7 @@
             color: white; align-items: end; padding: 12px;
             background: linear-gradient(transparent 48%, #000c), url("bridge-still.webp") center / cover;
         }
-        .unavailable .toolbar > :not(.modes), .unavailable .settings, .unavailable .instructions,
+        .unavailable .toolbar > :not(.modes), .unavailable .settings,
         .unavailable:not(.flat) .stage, .replay { display: none; }
         .unavailable .stage { touch-action: auto; }
         .unavailable:not(.flat) .replay { display: block; margin: 0; }
@@ -52,10 +52,6 @@
         .settings input { width: 108px; accent-color: var(--link-color); }
         .settings output { min-width: 3.1em; font-variant-numeric: tabular-nums; }
         .readout { justify-content: space-between; color: #596474; font-size: 0.84rem; gap: 0 10px; margin-top: 5px; font-variant-numeric: tabular-nums; }
-        .instructions { margin: 10px 0 0; color: #444; font-size: 0.95rem; }
-        .explain { margin-top: 28px; border-top: 1px solid #d7dde6; padding-top: 6px; }
-        .explain h2 { margin: 16px 0 10px; font-size: 1.35rem; line-height: 1.3; }
-        .explain p { margin: 0 0 14px; }
         @media (max-width: 725px) {
             .hero h1 { font-size: clamp(1.5rem, 6.9vw, 2rem); text-wrap: balance; }
             .toolbar { gap: 8px; }
@@ -101,11 +97,11 @@
                     </label>
                 </div>
                 <button id="toggle" disabled>Pause</button>
-                <button id="restart" class="in-3d" disabled>Restart</button>
+                <button id="restart" disabled>Restart</button>
             </div>
             <div class="stage" id="stage">
                 <canvas id="gpu"></canvas>
-                <canvas id="overlay" aria-label="Interactive topology optimization" aria-describedby="help"></canvas>
+                <canvas id="overlay" aria-label="Interactive topology optimization"></canvas>
                 <div class="hint gone in-2d" id="hint"><div class="ring"></div><div class="tag">Drag the load</div></div>
                 <div class="msg" id="msg" role="status">Enable JavaScript to run the simulation.</div>
             </div>
@@ -119,29 +115,13 @@
             </figure>
             <div class="settings in-2d">
                 <label>Load width <input id="width" type="range" min="0.01" max="0.4" step="0.005" value="0.06"><output id="widthOut" for="width"></output></label>
-                <label>Detail <input id="detail" type="range" min="0" max="1" step="0.01" value="0.6"><output id="detailOut" for="detail"></output></label>
+                <label>Detail <input id="detail" type="range" min="0" max="1" step="0.01" value="0.8"><output id="detailOut" for="detail"></output></label>
                 <label>Load strength <input id="strength" type="range" min="-2" max="2" step="0.05" value="0"><output id="strengthOut" for="strength"></output></label>
             </div>
             <div class="readout">
                 <span id="status"></span>
                 <a href="https://github.com/Janos95/realtime-topopt">Source code</a>
             </div>
-            <p class="instructions" id="help">
-                <span class="in-3d">
-                    <span id="sceneHelp"></span>
-                    Drag an arrow along one axis or a square in a plane. Drag the background to orbit and scroll to zoom.
-                </span>
-                <span class="in-2d">Drag anywhere to move the load. Turn up <em>Detail</em> to see finer branches.</span>
-            </p>
-
-            <section class="explain">
-                <h2>Where should the material go?</h2>
-                <p>I start with a deck, four footings and a load. How stiff can I make the bridge if I have to pay for material and surface area?</p>
-                <p><strong>Phase field.</strong> Each cell holds one number. Zero means air, one means solid. Changing those values lets holes open and braces merge. The surface cost discourages spindly branches.</p>
-                <p><strong>Multigrid.</strong> A brace changes how the bridge bends, which changes where the next brace would help. In 3D the full approximation scheme (FAS) updates shape and displacement together. A coarse grid can move a whole arch cheaply. Adding just the change to the fine grid preserves detail at the joints.</p>
-                <p><strong>The surrogate.</strong> Where would more material help most? Holding stresses fixed for one step lets me estimate this without solving the whole bridge again. I use that estimate to adjust individual cells in 3D and compare four step sizes in 2D.</p>
-                <p>Both run locally with WebGPU. As you drag, the 3D solver reuses the last shape and works mostly on the coarse grid. Let go and the fine details settle.</p>
-            </section>
         </article>
 
         <footer class="post-views" aria-label="Post views">
@@ -167,7 +147,7 @@
         document.addEventListener('change', updateLinks);
         const message = document.getElementById('msg');
         message.textContent = 'Starting WebGPU…';
-        import(flat ? '/realtime-topopt/demo/main.js?v=link' : '/realtime-topopt/cpp/web/page.js?v=link').catch(() => {
+        import(flat ? '/realtime-topopt/demo/main.js?v=plate' : '/realtime-topopt/cpp/web/page.js?v=plate').catch(() => {
             message.textContent = 'Could not load the simulation. Please reload the page.';
         });
     </script>
